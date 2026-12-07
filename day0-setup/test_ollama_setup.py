@@ -25,7 +25,7 @@ def test_chat_completion(model_name: str = "llama3.2:latest") -> str:
                   {"role": "user", "content": "Reply with exactly: OLLAMREADY"},],
                   temperature=0.0,
     )
-    return completion.choices[0].message.content or "").strip()
+    return (completion.choices[0].message.content or "").strip()
 
 if __name__ == "__main__":
     installed_models = check_ollama_server()
