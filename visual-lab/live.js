@@ -107,6 +107,8 @@ runTokenizer.addEventListener("click", async () => {
 
 const weatherStatus = document.querySelector("#weather-status");
 const weatherOutput = document.querySelector("#weather-output");
+const weatherResult = document.querySelector("#weather-result");
+const weatherSummary = document.querySelector("#weather-summary");
 const compareTemplates = document.querySelector("#compare-templates");
 const runWeather = document.querySelector("#run-weather");
 
@@ -118,19 +120,23 @@ async function runWeatherExercise(mode) {
     return;
   }
   compareTemplates.disabled = runWeather.disabled = true;
-  weatherOutput.hidden = true;
+  weatherResult.hidden = true;
   weatherStatus.textContent = mode === "templates"
     ? "Rendering templates. The first run may download SmolLM2 tokenizer files…"
     : "Running both turns with Ollama. This may take a minute…";
   try {
-    const { output } = await labRequest("/api/weather", {
+    const { output, summary } = await labRequest("/api/weather", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mode, prompt, follow_up: followUp }),
     });
     weatherOutput.textContent = output;
-    weatherOutput.hidden = false;
-    weatherStatus.textContent = mode === "templates" ? "Template comparison complete." : "Conversation output ready.";
+    weatherResult.querySelector("details").open = false;
+    renderWeatherSummary(summary, mode);
+    weatherResult.hidden = false;
+    weatherStatus.textContent = summary.error
+      ? summary.error
+      : mode === "templates" ? "Template comparison complete." : "Conversation complete.";
   } catch (error) {
     weatherStatus.textContent = error.message;
   } finally {
@@ -148,6 +154,8 @@ if (isLocalLab) {
 const runInspection = document.querySelector("#run-inspection");
 const inspectionStatus = document.querySelector("#inspection-status");
 const inspectionOutput = document.querySelector("#inspection-output");
+const inspectionResult = document.querySelector("#inspection-result");
+const inspectionSummary = document.querySelector("#inspection-summary");
 
 if (isLocalLab) {
   runInspection.disabled = false;
@@ -160,23 +168,25 @@ runInspection.addEventListener("click", async () => {
     messages = JSON.parse(document.querySelector("#inspection-messages").value);
   } catch (error) {
     inspectionStatus.textContent = "Fix the conversation JSON before running the checks: " + error.message;
-    inspectionOutput.hidden = true;
+    inspectionResult.hidden = true;
     return;
   }
 
   const tokenizer = document.querySelector("#inspection-model").value;
   const markers = document.querySelector("#inspection-markers").value.split(/\r?\n/).filter(Boolean);
   runInspection.disabled = true;
-  inspectionOutput.hidden = true;
+  inspectionResult.hidden = true;
   inspectionStatus.textContent = "Inspecting the conversation. A first run may download tokenizer files…";
   try {
-    const { output } = await labRequest("/api/inspect-conversation", {
+    const { output, summary } = await labRequest("/api/inspect-conversation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages, tokenizer, markers }),
     });
     inspectionOutput.textContent = output;
-    inspectionOutput.hidden = false;
+    inspectionResult.querySelector("details").open = false;
+    renderInspectionSummary(summary);
+    inspectionResult.hidden = false;
     inspectionStatus.textContent = "Checks complete. Read the results below.";
   } catch (error) {
     inspectionStatus.textContent = error.message;
@@ -184,3 +194,82 @@ runInspection.addEventListener("click", async () => {
     runInspection.disabled = false;
   }
 });
+
+function addText(parent, tag, text) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  parent.append(element);
+  return element;
+}
+
+function addTable(parent, columns, rows) {
+  const table = document.createElement("table");
+  parent.append(table);
+  const header = table.createTHead().insertRow();
+  for (const label of columns) addText(header, "th", label).scope = "col";
+  const body = table.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) addText(row, "td", value);
+  }
+}
+
+function renderWeatherSummary(summary, mode) {
+  weatherSummary.replaceChildren();
+  if (mode === "templates") {
+    addTable(weatherSummary, ["Template", "Tokens"], [
+      ["Without tool schema", summary.without_schema],
+      ["With tool schema", summary.with_schema],
+    ]);
+    addText(weatherSummary, "p", summary.prompt_changed
+      ? "The rendered prompt changed after supplying the tool schema."
+      : "The rendered prompts are identical. This template did not add the schema.");
+    return;
+  }
+
+  addText(weatherSummary, "p", "Weather values come from the sample tool.");
+  for (const [index, turn] of summary.turns.entries()) {
+    const card = document.createElement("div");
+    weatherSummary.append(card);
+    addText(card, "h4", "Turn " + (index + 1));
+    addText(card, "p", "You: " + turn.prompt);
+    for (const call of turn.calls) {
+      addText(card, "p", "Tool request: " + call.name + "(" + call.arguments + ")");
+      const result = call.result;
+      const weather = result.city
+        ? [result.city, result.temperature, result.condition].join(" · ")
+        : result.error || JSON.stringify(result);
+      addText(card, "p", "Tool result: " + weather);
+    }
+    if (!turn.calls.length) addText(card, "p", "The model replied without calling the weather tool.");
+    addText(card, "p", "Assistant: " + (turn.reply || "No text returned."));
+    addText(card, "p", turn.message_count + " messages in history · " +
+      turn.rendered_tokens + " tokens in the SmolLM2 preview").className = "hint";
+  }
+}
+
+function renderInspectionSummary(summary) {
+  inspectionSummary.replaceChildren();
+  const checks = Object.entries(summary.checks);
+  const passed = checks.filter(([, valid]) => valid).length;
+  addText(inspectionSummary, "h4", passed + "/" + checks.length + " serialization checks passed");
+  const failures = checks.filter(([, valid]) => !valid);
+  for (const [label] of failures) addText(inspectionSummary, "p", "Failed: " + label);
+
+  addTable(inspectionSummary, ["Prompt", "Tokens", "Special tokens"],
+    summary.previews.map(({ name, tokens, special }) => [name, tokens, special]));
+  const without = summary.previews.find(({ name }) => name === "HF without tool schema");
+  const withSchema = summary.previews.find(({ name }) => name === "HF with tool schema");
+  if (without && withSchema) {
+    const delta = withSchema.tokens - without.tokens;
+    addText(inspectionSummary, "p", "Tool schema token difference: " + (delta > 0 ? "+" : "") + delta);
+  }
+
+  if (summary.boundaries.length) {
+    addText(inspectionSummary, "h4", "Literal markers in a user message");
+    addTable(inspectionSummary, ["Marker", "Add special tokens: off", "Add special tokens: on"],
+      summary.boundaries.map(({ marker, modes }) => [marker, ...modes.map(({ pieces, special, total }) =>
+        (special ? "1 special token" : pieces + (pieces === 1 ? " piece" : " pieces")) +
+        " · " + total + " in prompt")]));
+  }
+}

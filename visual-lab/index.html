@@ -43,6 +43,9 @@ button { background: var(--green); color: white; border: 0; border-radius: .45re
 button:disabled { opacity: .6; cursor: wait; }
 :focus-visible { outline: 3px solid #946d09; outline-offset: 3px; }
 label { font-weight: 650; }
+table { border-collapse: collapse; width: 100%; margin-block: .75rem; }
+th, td { text-align: left; padding: .4rem .55rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+summary { cursor: pointer; margin-block: .6rem; }
 textarea { display: block; width: 100%; color: var(--ink); background: white; border: 1px solid #84958b; border-radius: .5rem; padding: .65rem; font: inherit; margin: .4rem 0 1rem; }
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
 .message { margin: .55rem 0; padding: .5rem .65rem; background: var(--mint); border-radius: .4rem; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -205,7 +208,12 @@ Chat token count: 23</samp></pre>
 &lt;|endoftext|&gt;</textarea></p>
         <button id="run-inspection" type="button" disabled>Run serialization and token checks</button>
         <p id="inspection-status" role="status">Start the Python lab server to run these checks.</p>
-        <pre id="inspection-output" aria-label="Serialization and boundary check output" hidden></pre>
+        <div id="inspection-result" hidden>
+          <div id="inspection-summary"></div>
+          <details><summary>Rendered prompts, diffs, and token tables</summary>
+            <pre id="inspection-output" aria-label="Serialization and boundary check output"></pre>
+          </details>
+        </div>
         <p class="hint">This exercise inspects tokens without generating a model reply. Template formats and tool schema support can vary by tokenizer.</p>
       </div>
       <div class="card">
@@ -218,19 +226,24 @@ Chat token count: 23</samp></pre>
           <textarea id="weather-follow-up" rows="2" maxlength="300">How about Tokyo in Fahrenheit? Also remind me which city I asked about first.</textarea>
           <button id="compare-templates" type="button">Compare templates</button>
           <button id="run-weather" type="button">Run weather conversation</button>
-          <pre id="weather-output" aria-label="Weather exercise output" hidden></pre>
+          <div id="weather-result" hidden>
+            <div id="weather-summary"></div>
+            <details><summary>Detailed Python output</summary>
+              <pre id="weather-output" aria-label="Weather exercise output"></pre>
+            </details>
+          </div>
         </div>
         <p>Compare the manual ChatML example with the SmolLM2 template. Run the conversation to see what Ollama asks Python to do and how the reply uses the tool result.</p>
         <ol>
           <li><strong>Compare the templates.</strong> Click <strong>Compare templates</strong>. The first run downloads the SmolLM2 tokenizer. This preview can run with Ollama stopped.</li>
         </ol>
         <details><summary>PowerShell command for template comparison</summary><pre><code>python 1.1-llm-internals/llminternals.py --templates-only</code></pre></details>
-        <p>Find <strong>Manual ChatML example</strong>, then compare <strong>Messages Only</strong> and <strong>Messages + Tool Schema</strong>. The schema tells the model that it can ask for a city’s weather and choose Celsius or Fahrenheit. Check how the token count changes.</p>
+        <p>Find <strong>Manual ChatML example</strong>, then compare <strong>Messages Only</strong> and <strong>Messages + Tool Schema</strong>. The schema tells the model that it can ask for a city’s weather and choose Celsius or Fahrenheit. Check whether the schema changes the rendered prompt or its token count.</p>
         <ol start="2">
           <li><strong>Run the conversation.</strong> Start Ollama, make sure <code>llama3.2</code> is installed, then click <strong>Run weather conversation</strong>.</li>
         </ol>
         <details><summary>PowerShell command for the full demo</summary><pre><code>python 1.1-llm-internals/llminternals.py</code></pre></details>
-        <p>Look for the sequence below. The Python tool returns sample weather data. Ollama uses the returned data to write its reply.</p>
+        <p>Look for the sequence below. The Python tool returns sample weather data. Ollama uses those values to write its reply.</p>
         <pre><samp>User: Whats the weather in Bengaluru?
   [TOOL CALL] get_weather(...)
   [TOOL RESULT] ... 26°C ...

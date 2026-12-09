@@ -89,7 +89,7 @@ class LabHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/inspect-conversation":
-            self.run_lesson([str(LLM_INTERNALS), "--inspect-json"], data)
+            self.run_lesson([str(LLM_INTERNALS), "--inspect-json", "--json-output"], data, structured=True)
             return
 
         if self.path == "/api/weather":
@@ -142,14 +142,14 @@ class LabHandler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "Enter up to 300 characters per message."})
             return
 
-        command = [str(LLM_INTERNALS), f"--prompt={prompt}"]
+        command = [str(LLM_INTERNALS), "--json-output", f"--prompt={prompt}"]
         if mode == "templates":
             command.append("--templates-only")
         else:
-            command.append(f"--follow-up={follow_up}")
-        self.run_lesson(command)
+            command.extend(["--conversation-only", f"--follow-up={follow_up}"])
+        self.run_lesson(command, structured=True)
 
-    def run_lesson(self, command, data=None):
+    def run_lesson(self, command, data=None, *, structured=False):
         try:
             result = subprocess.run(
                 [sys.executable, "-X", "utf8", *command],
@@ -173,7 +173,15 @@ class LabHandler(BaseHTTPRequestHandler):
                 message = error.stderr.strip().splitlines()[-1]
             self.send_json(502, {"error": message})
             return
-        self.send_json(200, {"output": result.stdout.rstrip()})
+        if structured:
+            try:
+                response = json.loads(result.stdout)
+            except ValueError:
+                self.send_json(502, {"error": "Python returned an unreadable exercise result."})
+                return
+        else:
+            response = {"output": result.stdout.rstrip()}
+        self.send_json(200, response)
 
 
 if __name__ == "__main__":

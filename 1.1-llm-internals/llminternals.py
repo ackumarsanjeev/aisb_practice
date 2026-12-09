@@ -2,6 +2,8 @@
 
 import argparse
 import difflib
+import io
+from contextlib import redirect_stdout
 import json
 import re
 import sys
@@ -389,7 +391,7 @@ def inspect_conversation(data):
             call["function"]["arguments"] = json.loads(call["function"]["arguments"])
 
     variants = {"Manual ChatML": manual}
-    for name, options in (("HF without tools", {}), ("HF with tools", {"tools": WEATHER_TOOLS})):
+    for name, options in (("HF without tool schema", {}), ("HF with tool schema", {"tools": WEATHER_TOOLS})):
         try:
             variants[name] = tokenizer.apply_chat_template(
                 template_messages, tokenize=False, add_generation_prompt=False, **options
@@ -397,15 +399,20 @@ def inspect_conversation(data):
         except Exception as error:
             print(f"\n{name} could not render these messages: {error}")
 
+    previews = []
     for name, rendered in variants.items():
         ids = tokenizer.encode(rendered, add_special_tokens=False)
         print(f"\n{name.upper()} · {len(ids)} TOKENS · {sum(i in special_ids for i in ids)} SPECIAL")
         print(rendered)
-        print_token_rows(tokenizer, ids, range(min(len(ids), 120)), special_ids)
-        if len(ids) > 120:
-            print(f"Showing first 120 of {len(ids)} tokens.")
+        previews.append({"name": name, "tokens": len(ids), "special": sum(i in special_ids for i in ids)})
+        if len(ids) <= 120:
+            print_token_rows(tokenizer, ids, range(len(ids)), special_ids)
+        else:
+            print_token_rows(tokenizer, ids, range(60), special_ids)
+            print(f"… {len(ids) - 120} middle rows omitted …")
+            print_token_rows(tokenizer, ids, range(len(ids) - 60, len(ids)), special_ids)
 
-    no_tools, with_tools = variants.get("HF without tools"), variants.get("HF with tools")
+    no_tools, with_tools = variants.get("HF without tool schema"), variants.get("HF with tool schema")
     if no_tools is not None and with_tools is not None:
         print("\nSCHEMA DIFFERENCE IN THE HF PROMPT")
         if no_tools == with_tools:
@@ -419,13 +426,15 @@ def inspect_conversation(data):
         print("\nMANUAL VS HF STRUCTURE")
         diff = "".join(difflib.unified_diff(
             manual.splitlines(keepends=True), no_tools.splitlines(keepends=True),
-            fromfile="manual", tofile="HF without tools",
+            fromfile="manual", tofile="HF without tool schema",
         ))
         print(diff or "Both rendered prompts are identical.")
 
     print("\nUSER-MESSAGE BOUNDARY CHECKS")
     print("Each marker is placed inside a fixed user message and rendered through the HF template.\n    The rows show tokens overlapping only the literal marker. False is the usual setting for an already rendered prompt.")
+    boundaries = []
     for marker in markers:
+        modes = []
         prefix = "Marker sample: "
         content = prefix + marker + " (end of sample)"
         rendered_user = tokenizer.apply_chat_template(
@@ -447,9 +456,12 @@ def inspect_conversation(data):
             print(f"\n{marker!r} · add_special_tokens={add_special} · {label}")
             print(f"Total rendered tokens: {len(ids)}")
             print_token_rows(tokenizer, ids, positions, special_ids)
+            modes.append({"pieces": len(positions), "special": is_single_special, "total": len(ids)})
+        boundaries.append({"marker": marker, "modes": modes})
+    return {"checks": checks, "previews": previews, "boundaries": boundaries}
 
 
-def demonstrate_chat_templates(tokenizer: AutoTokenizer, prompt: str) -> None:
+def demonstrate_chat_templates(tokenizer: AutoTokenizer, prompt: str) -> dict:
     """Compare rendering a conversation without tools vs with tool definitions."""
     print("\n" + "=" * 75)
     print("[1] CHAT TEMPLATE INSPECTION (WITHOUT vs WITH TOOLS)")
@@ -477,9 +489,11 @@ def demonstrate_chat_templates(tokenizer: AutoTokenizer, prompt: str) -> None:
 
     added_tokens = len(ids_with_tools) - len(ids_no_tools)
     print(f"\nToken count difference after supplying the tool schema: {added_tokens:+d}")
+    return {"without_schema": len(ids_no_tools), "with_schema": len(ids_with_tools),
+            "prompt_changed": prompt_no_tools != prompt_with_tools}
 
 
-def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up: str) -> None:
+def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up: str) -> dict:
     """Run a live multi-turn conversation with Ollama and track context growth."""
     print("\n" + "=" * 75)
     print("[2] LIVE MULTI-TURN TOOL CALLING WITH OLLAMA")
@@ -489,10 +503,11 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up:
     conversation: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": "You are a helpful assistant. Use the get_weather tool whenever asked about weather.",
+            "content": "You are a helpful assistant. Use get_weather for weather questions and label its data as sample weather.",
         }
     ]
 
+    turns = []
     user_turns = [prompt, follow_up]
 
     for turn_num, user_prompt in enumerate(user_turns, start=1):
@@ -500,6 +515,7 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up:
         print(f"User: {user_prompt}")
         conversation.append({"role": "user", "content": user_prompt})
 
+        previous_length = len(conversation)
         try:
             reply, conversation = run_tool_calling_turn(
                 client=client,
@@ -517,11 +533,21 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up:
                 f"[CONTEXT STATS] Messages in history: {len(conversation)} | "
                 f"Rendered tokens: {len(turn_token_ids)}"
             )
+            calls = {}
+            for message in conversation[previous_length:]:
+                for call in message.get("tool_calls", []):
+                    calls[call["id"]] = {"name": call["function"]["name"],
+                                         "arguments": call["function"]["arguments"]}
+                if message["role"] == "tool":
+                    calls[message["tool_call_id"]]["result"] = json.loads(message["content"])
+            turns.append({"prompt": user_prompt, "reply": reply, "calls": list(calls.values()),
+                          "message_count": len(conversation), "rendered_tokens": len(turn_token_ids)})
         except Exception as exc:
             print("[ERROR] Could not complete Ollama tool-calling test.")
             print(f"Details: {exc}")
             print("Make sure `ollama serve` is running and `llama3.2` is pulled.")
-            return
+            return {"turns": turns, "error": "Could not complete the Ollama conversation. Open the detailed Python output and check that Ollama is running."}
+    return {"turns": turns}
 
 
 # =============================================================================
@@ -531,24 +557,40 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inspect-json", action="store_true", help="Inspect an exercise supplied as JSON on stdin.")
-    parser.add_argument("--templates-only", action="store_true", help="Skip the live Ollama conversation.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--templates-only", action="store_true", help="Skip the live Ollama conversation.")
+    mode.add_argument("--conversation-only", action="store_true", help="Skip the standalone template comparison.")
+    parser.add_argument("--json-output", action="store_true", help="Return structured lab results.")
     parser.add_argument("--prompt", default="What is the weather in Bengaluru?")
     parser.add_argument(
         "--follow-up",
         default="How about Tokyo in Fahrenheit? Also remind me which city I asked about first.",
     )
     args = parser.parse_args()
-    if args.inspect_json:
-        try:
-            inspect_conversation(json.load(sys.stdin))
-        except (ValueError, OSError) as error:
-            raise SystemExit(str(error)) from None
+    if not args.json_output:
+        run_exercise(args)
         return
 
+    log = io.StringIO()
+    with redirect_stdout(log):
+        summary = run_exercise(args)
+    print(json.dumps({"output": log.getvalue().rstrip(), "summary": summary}))
+
+
+def run_exercise(args):
+    if args.inspect_json:
+        try:
+            return inspect_conversation(json.load(sys.stdin))
+        except (ValueError, OSError) as error:
+            raise SystemExit(str(error)) from None
+
     tokenizer = load_tokenizer(MODEL_NAME)
-    demonstrate_chat_templates(tokenizer, args.prompt)
+    summary = {}
+    if not args.conversation_only:
+        summary.update(demonstrate_chat_templates(tokenizer, args.prompt))
     if not args.templates_only:
-        demonstrate_live_tool_loop(tokenizer, args.prompt, args.follow_up)
+        summary.update(demonstrate_live_tool_loop(tokenizer, args.prompt, args.follow_up))
+    return summary
 
 
 if __name__ == "__main__":
