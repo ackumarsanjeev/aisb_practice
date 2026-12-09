@@ -85,6 +85,23 @@ meter, input[type="range"] { width: 100%; accent-color: var(--green); }
       <p id="request-status" role="status">This example runs in your browser. To check your own Ollama server, run the commands below after installing the Python requirements.</p>
       <pre><code>ollama pull llama3.2
 python day0-setup/test_ollama_setup.py</code></pre>
+      <div class="card">
+        <h3>Run a live Ollama request</h3>
+        <p class="hint">Choose a model and send one prompt to Ollama on this computer.</p>
+        <p id="live-status" role="status">To enable live chat, start the lab with <code>python visual-lab/serve.py</code> and open <code>http://127.0.0.1:8000</code>.</p>
+        <form id="live-form" hidden>
+          <label for="live-model">Installed model</label>
+          <select id="live-model" required></select>
+          <button id="refresh-models" type="button">Refresh models</button>
+          <p><label for="live-prompt">Prompt</label>
+          <textarea id="live-prompt" rows="3" maxlength="4000" required>Explain what a token is in one sentence.</textarea></p>
+          <button id="send-prompt" type="submit" disabled>Send to Ollama</button>
+        </form>
+        <div id="live-result" hidden>
+          <h3 id="reply-heading">Model reply</h3>
+          <pre id="live-reply"></pre>
+        </div>
+      </div>
     </section>
     <section id="tokens" hidden>
       <p class="lesson">Day 1.1</p>
@@ -189,5 +206,6 @@ function renderProbabilities() {
 logprob.addEventListener("input", renderProbabilities);
 renderProbabilities();
 </script>
+<script src="live.js"></script>
 </body>
 </html>
