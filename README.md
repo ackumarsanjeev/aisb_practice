@@ -6,6 +6,18 @@ Follow the [AI Security Bootcamp curriculum](https://github.com/ackumarsanjeev/a
 
 Open `visual-lab/index.html` from your local copy in a browser. The lab works offline and needs no Python packages or Ollama installation. Try the simulated chat request, edit a message to explore chat formatting, then move the log probability slider. Follow the Python setup below when you are ready to try the real scripts.
 
+### Try a live model in the browser
+
+With Ollama open and a chat model installed, run this command from the repository folder:
+
+```sh
+python visual-lab/serve.py
+```
+
+Leave the terminal open and go to [http://127.0.0.1:8000](http://127.0.0.1:8000). In **Day 0**, choose an installed model, enter a prompt, and click **Send to Ollama**. The reply appears below the form. Each request starts a fresh exchange. If the list is empty, run `ollama pull llama3.2` in a second terminal and click **Refresh models**.
+
+The server uses Python's standard library and connects to Ollama at `127.0.0.1:11434`. Opening the HTML file directly still lets you use the offline lessons.
+
 ## Set up once
 
 Install [Python 3.10 or newer](https://www.python.org/downloads/), [Git](https://git-scm.com/downloads), and [Ollama](https://ollama.com/download). Open PowerShell on Windows or Terminal on macOS/Linux. Run the commands from the `aisb_practice` folder after cloning it.
