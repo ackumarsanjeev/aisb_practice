@@ -1,6 +1,8 @@
 """Serve the visual lab and forward chat requests to local Ollama."""
 
 import json
+import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -11,6 +13,7 @@ PORT = 8000
 ORIGIN = f"http://{HOST}:{PORT}"
 OLLAMA = "http://127.0.0.1:11434"
 LAB = Path(__file__).resolve().parent
+TOKEN_INSPECTOR = LAB.parent / "1.1-llm-internals" / "token_inspector.py"
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/index.html": ("index.html", "text/html"),
@@ -68,17 +71,26 @@ class LabHandler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Page not found."})
 
     def do_POST(self):
-        if self.path != "/api/chat":
+        if self.path not in {"/api/chat", "/api/tokenize"}:
             self.send_json(404, {"error": "Page not found."})
             return
         if self.headers.get("Host") != f"{HOST}:{PORT}" or self.headers.get("Origin") != ORIGIN:
-            self.send_json(403, {"error": f"Send chat requests from {ORIGIN}."})
+            self.send_json(403, {"error": f"Send requests from {ORIGIN}."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 64_000 or self.headers.get_content_type() != "application/json":
                 raise ValueError
             data = json.loads(self.rfile.read(length))
+        except (ValueError, TypeError):
+            self.send_json(400, {"error": "Expected a JSON request."})
+            return
+
+        if self.path == "/api/tokenize":
+            self.tokenize(data)
+            return
+
+        try:
             model, prompt = data["model"], data["prompt"]
             if not isinstance(model, str) or not 0 < len(model.strip()) <= 256:
                 raise ValueError
@@ -99,6 +111,34 @@ class LabHandler(BaseHTTPRequestHandler):
                 self.send_json(200, {"reply": reply})
             else:
                 self.send_json(502, {"error": "The model returned no chat text. Try another installed model."})
+
+
+    def tokenize(self, data):
+        text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(text, str) or len(text) > 300 or "\0" in text:
+            self.send_json(400, {"error": "Enter a message of up to 300 characters."})
+            return
+        try:
+            result = subprocess.run(
+                [sys.executable, "-X", "utf8", str(TOKEN_INSPECTOR), "--", text],
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+                check=True,
+            )
+        except subprocess.TimeoutExpired:
+            self.send_json(504, {"error": "The tokenizer took too long. Check Hugging Face access and try again."})
+            return
+        except subprocess.CalledProcessError as error:
+            message = (
+                "Install the Python requirements with python -m pip install -r requirements.txt."
+                if "No module named 'transformers'" in error.stderr
+                else "The tokenizer could not run. Check the tokenizer script in PowerShell for details."
+            )
+            self.send_json(502, {"error": message})
+            return
+        self.send_json(200, {"output": result.stdout.rstrip()})
 
 
 if __name__ == "__main__":

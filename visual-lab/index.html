@@ -130,6 +130,12 @@ Ollama chat check passed.</samp></pre>
       <h3 style="margin-top: 1.25rem">Text pieces</h3>
       <div class="tokens" id="pieces" aria-label="Illustrative text pieces"></div>
       <p class="hint">These pieces use a simple word and punctuation split. Run the Python script to see real Qwen token IDs and counts.</p>
+      <div class="card">
+        <h3>Run the Qwen tokenizer on your message</h3>
+        <button id="run-tokenizer" type="button" disabled>Run Qwen tokenizer</button>
+        <p id="tokenizer-status" role="status">To run the tokenizer from this page, start <code>python visual-lab/serve.py</code> and open <code>http://127.0.0.1:8000/#tokens</code>.</p>
+        <pre id="tokenizer-output" aria-label="Tokenizer output" hidden></pre>
+      </div>
       <h3>Try the Qwen tokenizer in PowerShell</h3>
       <pre><code>python 1.1-llm-internals/token_inspector.py "Hello, world!"</code></pre>
       <h3>Example output</h3>
