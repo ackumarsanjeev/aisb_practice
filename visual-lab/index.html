@@ -156,6 +156,59 @@ Chat token IDs: [151644, 8948, 198, 2610, 525, 264, 63594, 17847, 13, 151645, 19
 Chat token count: 23</samp></pre>
       <p class="hint">The plain message has <strong>4 tokens</strong>. The chat has <strong>23</strong> because it includes the system message, role markers, and line breaks. In <code>Ġworld</code>, <code>Ġ</code> represents the space before <code>world</code>.</p>
       <div class="card">
+        <h3>Inspect a complete conversation</h3>
+        <p>Edit the messages and run the checks. Try changing the tool result’s call ID and see which check fails. The selected tokenizer is used for all three prompt previews.</p>
+        <label for="inspection-model">Tokenizer</label>
+        <select id="inspection-model">
+          <option value="qwen">Qwen 2.5 Instruct</option>
+          <option value="smollm">SmolLM2 Instruct</option>
+          <option value="mistral">Mistral 7B Instruct v0.3</option>
+        </select>
+        <p><label for="inspection-messages">Conversation JSON</label>
+        <textarea id="inspection-messages" rows="12" maxlength="12000" spellcheck="false">[
+  {
+    "role": "system",
+    "content": "You are a concise weather assistant."
+  },
+  {
+    "role": "user",
+    "content": "What is the weather in Tokyo?"
+  },
+  {
+    "role": "assistant",
+    "content": null,
+    "tool_calls": [
+      {
+        "id": "abc123def",
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Tokyo\",\"unit\":\"celsius\"}"
+        }
+      }
+    ]
+  },
+  {
+    "role": "tool",
+    "tool_call_id": "abc123def",
+    "content": "{\"temperature\":\"14°C\",\"condition\":\"Clear skies\"}"
+  },
+  {
+    "role": "assistant",
+    "content": "The sample weather in Tokyo is clear and 14°C."
+  }
+]</textarea></p>
+        <p><label for="inspection-markers">Literal user-message markers (one per line)</label>
+        <textarea id="inspection-markers" rows="4" maxlength="650" spellcheck="false">&lt;|im_start|&gt;
+&lt;|im_end|&gt;
+&lt;|eot_id|&gt;
+&lt;|endoftext|&gt;</textarea></p>
+        <button id="run-inspection" type="button" disabled>Run serialization and token checks</button>
+        <p id="inspection-status" role="status">Start the Python lab server to run these checks.</p>
+        <pre id="inspection-output" aria-label="Serialization and boundary check output" hidden></pre>
+        <p class="hint">This exercise inspects tokens without generating a model reply. Template formats and tool schema support can vary by tokenizer.</p>
+      </div>
+      <div class="card">
         <h3>Follow a weather tool call</h3>
         <p id="weather-status" role="status">To run this exercise here, start <code>python visual-lab/serve.py</code> and open the address printed in PowerShell.</p>
         <div id="weather-controls" hidden>

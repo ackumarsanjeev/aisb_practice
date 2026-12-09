@@ -73,7 +73,7 @@ class LabHandler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Page not found."})
 
     def do_POST(self):
-        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather"}:
+        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather", "/api/inspect-conversation"}:
             self.send_json(404, {"error": "Page not found."})
             return
         if self.headers.get("Host") != f"{HOST}:{PORT}" or self.headers.get("Origin") != ORIGIN:
@@ -86,6 +86,10 @@ class LabHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
         except (ValueError, TypeError):
             self.send_json(400, {"error": "Expected a JSON request."})
+            return
+
+        if self.path == "/api/inspect-conversation":
+            self.run_lesson([str(LLM_INTERNALS), "--inspect-json"], data)
             return
 
         if self.path == "/api/weather":
@@ -145,10 +149,11 @@ class LabHandler(BaseHTTPRequestHandler):
             command.append(f"--follow-up={follow_up}")
         self.run_lesson(command)
 
-    def run_lesson(self, command):
+    def run_lesson(self, command, data=None):
         try:
             result = subprocess.run(
                 [sys.executable, "-X", "utf8", *command],
+                input=json.dumps(data) if data is not None else None,
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
@@ -164,6 +169,8 @@ class LabHandler(BaseHTTPRequestHandler):
                 if "No module named" in error.stderr
                 else "The Python exercise could not run. Try its PowerShell command for details."
             )
+            if data is not None and error.stderr and "Traceback" not in error.stderr and "No module named" not in error.stderr:
+                message = error.stderr.strip().splitlines()[-1]
             self.send_json(502, {"error": message})
             return
         self.send_json(200, {"output": result.stdout.rstrip()})

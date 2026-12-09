@@ -13,7 +13,7 @@ async function labRequest(path, options) {
     throw new Error("Start the lab with python visual-lab/serve.py to run Python from this page.");
   }
   const data = await response.json();
-  if (response.status === 404 && (path === "/api/tokenize" || path === "/api/weather")) {
+  if (response.status === 404 && (path === "/api/tokenize" || path === "/api/weather" || path === "/api/inspect-conversation")) {
     throw new Error("Restart the updated lab with python visual-lab/serve.py --port 8001 and open http://127.0.0.1:8001/#tokens.");
   }
   if (!response.ok) throw new Error(data.error);
@@ -144,3 +144,43 @@ if (isLocalLab) {
   compareTemplates.addEventListener("click", () => runWeatherExercise("templates"));
   runWeather.addEventListener("click", () => runWeatherExercise("conversation"));
 }
+
+const runInspection = document.querySelector("#run-inspection");
+const inspectionStatus = document.querySelector("#inspection-status");
+const inspectionOutput = document.querySelector("#inspection-output");
+
+if (isLocalLab) {
+  runInspection.disabled = false;
+  inspectionStatus.textContent = "Run the checks to inspect this conversation.";
+}
+
+runInspection.addEventListener("click", async () => {
+  let messages;
+  try {
+    messages = JSON.parse(document.querySelector("#inspection-messages").value);
+  } catch (error) {
+    inspectionStatus.textContent = "Fix the conversation JSON before running the checks: " + error.message;
+    inspectionOutput.hidden = true;
+    return;
+  }
+
+  const tokenizer = document.querySelector("#inspection-model").value;
+  const markers = document.querySelector("#inspection-markers").value.split(/\r?\n/).filter(Boolean);
+  runInspection.disabled = true;
+  inspectionOutput.hidden = true;
+  inspectionStatus.textContent = "Inspecting the conversation. A first run may download tokenizer files…";
+  try {
+    const { output } = await labRequest("/api/inspect-conversation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, tokenizer, markers }),
+    });
+    inspectionOutput.textContent = output;
+    inspectionOutput.hidden = false;
+    inspectionStatus.textContent = "Checks complete. Read the results below.";
+  } catch (error) {
+    inspectionStatus.textContent = error.message;
+  } finally {
+    runInspection.disabled = false;
+  }
+});

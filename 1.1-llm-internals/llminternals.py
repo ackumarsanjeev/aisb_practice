@@ -1,7 +1,11 @@
 """Day 1.1 exercises for chat templates, tool calls, and conversation history."""
 
 import argparse
+import difflib
 import json
+import re
+import sys
+from copy import deepcopy
 from typing import Any
 from openai import OpenAI
 from transformers import AutoTokenizer
@@ -15,6 +19,12 @@ from transformers import AutoTokenizer
 # outputs a structured tool call request, and our application executes it.
 
 MODEL_NAME = "HuggingFaceTB/SmolLM2-1.7B-Instruct"
+INSPECTION_MODELS = {
+    "smollm": MODEL_NAME,
+    "qwen": "Qwen/Qwen2.5-0.5B-Instruct",
+    "mistral": "mistralai/Mistral-7B-Instruct-v0.3",
+}
+ROLE_ORDER = ["system", "user", "assistant", "tool", "assistant"]
 OLLAMA_MODEL = "llama3.2:latest"
 OLLAMA_BASE_URL = "http://localhost:11434/v1"
 
@@ -267,26 +277,176 @@ def run_tool_calling_turn(
 # =============================================================================
 
 def serialize_conversation_chatml(messages: list[dict]) -> str:
-    """
-    Serialize messages (including tool_calls and tool responses) into ChatML text..
-    """
-    parts: list[str] = []
+    """Render the bootcamp's ChatML exercise format without a generation prompt."""
+    parts = []
     for message in messages:
         role = message["role"]
-        if role == "tool":
-            tool_call_id = message.get("tool_call_id", "")
-            content = message.get("content", "")
-            parts.append(f"<|im_start|>tool(tool_call_id={tool_call_id})\n{content}<|im_end|>\n")
-        elif role == "assistant" and message.get("tool_calls"):
-            parts.append("<|im_start|>assistant\n")
-            for tool_call in message["tool_calls"]:
-                tool_json = json.dumps(tool_call)
-                parts.append(f"<|tool_call|>{tool_json}<|end_tool_call|>\n")
-            parts.append("<|im_end|>\n")
-        else:
-            content = message.get("content", "")
-            parts.append(f"<|im_start|>{role}\n{content}<|im_end|>\n")
+        content = message.get("content") or ""
+        if role == "assistant" and message.get("tool_calls"):
+            content = json.dumps(message["tool_calls"], indent=2, ensure_ascii=False)
+        elif role == "tool":
+            role = f'tool(tool_call_id={message["tool_call_id"]})'
+        parts.append(f"<|im_start|>{role}\n{content}<|im_end|>\n")
     return "".join(parts)
+
+
+def serialization_checks(messages, rendered):
+    """Check role order, the JSON array, the linked tool result, and the final text."""
+    _, _, request, result, reply = messages
+    calls = request["tool_calls"]
+    tool_tag = f'<|im_start|>tool(tool_call_id={result["tool_call_id"]})'
+    tags = ["<|im_start|>system", "<|im_start|>user", "<|im_start|>assistant", tool_tag]
+    positions = [rendered.find(tag) for tag in tags]
+    match = re.search(r"<\|im_start\|>assistant\n(\[.*?\])<\|im_end\|>", rendered, re.DOTALL)
+    return {
+        "System, user, assistant request, and tool result appear in order": (
+            positions[0] >= 0 and all(a < b for a, b in zip(positions, positions[1:]))
+        ),
+        "Every message has a closing marker": rendered.count("<|im_end|>") >= len(messages),
+        "Assistant tool calls round-trip as one JSON array": bool(match and json.loads(match[1]) == calls),
+        "Tool response ID matches a preceding assistant call": (
+            rendered.count(tool_tag) >= 1
+            and any(call["id"] == result["tool_call_id"] for call in calls)
+        ),
+        "Final assistant text appears in a closed assistant block": rendered.endswith(
+            f'<|im_start|>assistant\n{reply["content"]}<|im_end|>\n'
+        ),
+    }
+
+
+def inspect_messages(messages):
+    if not isinstance(messages, list) or any(not isinstance(message, dict) for message in messages):
+        raise ValueError("Messages must be a JSON array of objects.")
+    if [message.get("role") for message in messages] != ROLE_ORDER:
+        raise ValueError("Use five messages in order: system, user, assistant request, tool result, assistant reply.")
+    for index, message in enumerate(messages):
+        if index != 2 and not isinstance(message.get("content"), str):
+            raise ValueError("Supply string content for the system, user, tool result, and final assistant messages.")
+    calls = messages[2].get("tool_calls")
+    if not isinstance(calls, list) or not calls or len(calls) > 10:
+        raise ValueError("Include one to ten entries in the assistant's tool_calls array.")
+    ids = [messages[3].get("tool_call_id")]
+    for call in calls:
+        if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
+            raise ValueError("Each call needs an id and a function object.")
+        ids.append(call.get("id"))
+        function = call["function"]
+        if not isinstance(function.get("name"), str):
+            raise ValueError("Each function needs a name.")
+        try:
+            arguments = function.get("arguments")
+            decoded = json.loads(arguments) if isinstance(arguments, str) else arguments
+        except ValueError:
+            decoded = None
+        if not isinstance(decoded, dict):
+            raise ValueError("Function arguments must be a JSON object or a string containing one.")
+    if any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value) for value in ids):
+        raise ValueError("Use call IDs of 1–64 letters, digits, underscores, or hyphens.")
+    if len(set(ids[1:])) != len(ids[1:]):
+        raise ValueError("Give each assistant tool call a unique ID.")
+
+
+def print_token_rows(tokenizer, ids, positions, special_ids):
+    print("Index  ID      Piece  Special")
+    for index in positions:
+        token_id = ids[index]
+        piece = tokenizer.convert_ids_to_tokens(token_id)
+        print(f"{index:5}  {token_id:6}  {piece!r}  {'yes' if token_id in special_ids else 'no'}")
+
+
+def inspect_conversation(data):
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object.")
+    messages = data.get("messages")
+    inspect_messages(messages)
+    model_key = data.get("tokenizer")
+    model = INSPECTION_MODELS.get(model_key) if isinstance(model_key, str) else None
+    if model is None:
+        raise ValueError("Choose SmolLM2, Qwen, or Mistral.")
+    markers = data.get("markers")
+    if not isinstance(markers, list) or len(markers) > 8 or any(
+        not isinstance(marker, str) or not 0 < len(marker) <= 80 or "\n" in marker
+        for marker in markers
+    ):
+        raise ValueError("Enter up to eight marker strings, each at most 80 characters.")
+
+    manual = serialize_conversation_chatml(messages)
+    checks = serialization_checks(messages, manual)
+    print("SERIALIZATION CHECKS")
+    for name, passed in checks.items():
+        print(f"[{'PASS' if passed else 'FAIL'}] {name}")
+    print(f"\nTokenizer: {model}", flush=True)
+    tokenizer = AutoTokenizer.from_pretrained(model)
+    special_ids = set(tokenizer.all_special_ids)
+    special_ids.update(
+        token_id for token_id, token in tokenizer.added_tokens_decoder.items() if token.special
+    )
+
+    # Hugging Face tool templates generally expect argument objects.
+    template_messages = deepcopy(messages)
+    for call in template_messages[2]["tool_calls"]:
+        if isinstance(call["function"]["arguments"], str):
+            call["function"]["arguments"] = json.loads(call["function"]["arguments"])
+
+    variants = {"Manual ChatML": manual}
+    for name, options in (("HF without tools", {}), ("HF with tools", {"tools": WEATHER_TOOLS})):
+        try:
+            variants[name] = tokenizer.apply_chat_template(
+                template_messages, tokenize=False, add_generation_prompt=False, **options
+            )
+        except Exception as error:
+            print(f"\n{name} could not render these messages: {error}")
+
+    for name, rendered in variants.items():
+        ids = tokenizer.encode(rendered, add_special_tokens=False)
+        print(f"\n{name.upper()} · {len(ids)} TOKENS · {sum(i in special_ids for i in ids)} SPECIAL")
+        print(rendered)
+        print_token_rows(tokenizer, ids, range(min(len(ids), 120)), special_ids)
+        if len(ids) > 120:
+            print(f"Showing first 120 of {len(ids)} tokens.")
+
+    no_tools, with_tools = variants.get("HF without tools"), variants.get("HF with tools")
+    if no_tools is not None and with_tools is not None:
+        print("\nSCHEMA DIFFERENCE IN THE HF PROMPT")
+        if no_tools == with_tools:
+            print("Both rendered prompts are identical. The tool schema did not change this template.")
+        else:
+            print("".join(difflib.unified_diff(
+                no_tools.splitlines(keepends=True), with_tools.splitlines(keepends=True),
+                fromfile="without tools", tofile="with tools",
+            )))
+    if no_tools is not None:
+        print("\nMANUAL VS HF STRUCTURE")
+        diff = "".join(difflib.unified_diff(
+            manual.splitlines(keepends=True), no_tools.splitlines(keepends=True),
+            fromfile="manual", tofile="HF without tools",
+        ))
+        print(diff or "Both rendered prompts are identical.")
+
+    print("\nUSER-MESSAGE BOUNDARY CHECKS")
+    print("Each marker is placed inside a fixed user message and rendered through the HF template.\n    The rows show tokens overlapping only the literal marker. False is the usual setting for an already rendered prompt.")
+    for marker in markers:
+        prefix = "Marker sample: "
+        content = prefix + marker + " (end of sample)"
+        rendered_user = tokenizer.apply_chat_template(
+            [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=False
+        )
+        content_start = rendered_user.find(content)
+        if content_start < 0:
+            print(f"\nThe template transformed the user text. Inspecting the original user message for {marker!r}.")
+            rendered_user, content_start = content, 0
+        for add_special in (False, True):
+            encoded = tokenizer(rendered_user, add_special_tokens=add_special, return_offsets_mapping=True)
+            ids = encoded["input_ids"]
+            offsets = encoded["offset_mapping"]
+            start = content_start + len(prefix)
+            end = start + len(marker)
+            positions = [i for i, (left, right) in enumerate(offsets) if left < end and right > start and left < right]
+            is_single_special = len(positions) == 1 and ids[positions[0]] in special_ids
+            label = "single special token" if is_single_special else "not a single special token"
+            print(f"\n{marker!r} · add_special_tokens={add_special} · {label}")
+            print(f"Total rendered tokens: {len(ids)}")
+            print_token_rows(tokenizer, ids, positions, special_ids)
 
 
 def demonstrate_chat_templates(tokenizer: AutoTokenizer, prompt: str) -> None:
@@ -370,6 +530,7 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inspect-json", action="store_true", help="Inspect an exercise supplied as JSON on stdin.")
     parser.add_argument("--templates-only", action="store_true", help="Skip the live Ollama conversation.")
     parser.add_argument("--prompt", default="What is the weather in Bengaluru?")
     parser.add_argument(
@@ -377,6 +538,12 @@ def main() -> None:
         default="How about Tokyo in Fahrenheit? Also remind me which city I asked about first.",
     )
     args = parser.parse_args()
+    if args.inspect_json:
+        try:
+            inspect_conversation(json.load(sys.stdin))
+        except (ValueError, OSError) as error:
+            raise SystemExit(str(error)) from None
+        return
 
     tokenizer = load_tokenizer(MODEL_NAME)
     demonstrate_chat_templates(tokenizer, args.prompt)
