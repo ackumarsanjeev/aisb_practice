@@ -241,13 +241,21 @@ def run_tool_calling_turn(
         try:
             parsed_args = json.loads(raw_args)
         except json.JSONDecodeError:
-            parsed_args = {}
+            parsed_args = None
 
         print(f"  [TOOL CALL] {fn_name}(id={tc.id}) with args={parsed_args}")
 
         handler = TOOL_REGISTRY.get(fn_name)
         if handler is None:
             tool_output = {"error": f"Unknown tool '{fn_name}'"}
+        elif (
+            not isinstance(parsed_args, dict)
+            or not isinstance(parsed_args.get("city"), str)
+            or not parsed_args["city"].strip()
+            or parsed_args.get("unit", "celsius") not in ("celsius", "fahrenheit")
+            or parsed_args.keys() - {"city", "unit"}
+        ):
+            tool_output = {"error": "Expected a city and an optional celsius or fahrenheit unit."}
         else:
             tool_output = handler(**parsed_args)
 

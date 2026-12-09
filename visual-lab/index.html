@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AISB Practice Lab</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f5f4ed;
+  --ink: #172b26;
+  --muted: #53635d;
+  --line: #d5dcd1;
+  --green: #225b47;
+  --mint: #dceee0;
+  --white: #fffef8;
+  font-family: system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.55; }
+header { background: #173329; color: var(--white); padding: 2.6rem max(1.25rem, calc((100% - 66rem) / 2)); }
+h1, h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.1; }
+h1 { font-size: clamp(2.6rem, 7vw, 4.7rem); margin: 0 0 .55rem; }
+h2 { font-size: clamp(1.85rem, 4vw, 2.65rem); margin: 0 0 .7rem; }
+h3 { margin-top: 0; }
+header p, .intro { margin: 0; max-width: 60ch; }
+header p { color: #dceee0; }
+a { color: var(--green); }
+.layout { max-width: 68.5rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; }
+nav a { display: block; padding: .65rem .85rem; margin-bottom: .35rem; border-radius: .5rem; text-decoration: none; }
+nav a[aria-current="location"] { background: var(--mint); font-weight: 700; }
+nav a:hover { text-decoration: underline; }
+section { background: var(--white); border: 1px solid var(--line); border-radius: .9rem; padding: clamp(1.15rem, 4vw, 2rem); }
+.lesson { color: var(--green); font-weight: 700; margin: 0 0 .5rem; }
+.intro, .hint { color: var(--muted); }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0; gap: .6rem; margin: 1.25rem 0; }
+.steps li, .card { border: 1px solid var(--line); border-radius: .65rem; padding: .85rem; }
+.steps li[data-active="true"] { background: var(--mint); border-color: var(--green); }
+.steps strong { display: block; }
+pre { padding: 1rem; background: #173329; color: var(--white); border-radius: .6rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+code, pre { font-family: ui-monospace, monospace; font-size: .92rem; }
+button { background: var(--green); color: white; border: 0; border-radius: .45rem; font: inherit; font-weight: 650; padding: .55rem .85rem; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+:focus-visible { outline: 3px solid #946d09; outline-offset: 3px; }
+label { font-weight: 650; }
+textarea { display: block; width: 100%; color: var(--ink); background: white; border: 1px solid #84958b; border-radius: .5rem; padding: .65rem; font: inherit; margin: .4rem 0 1rem; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.message { margin: .55rem 0; padding: .5rem .65rem; background: var(--mint); border-radius: .4rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.tokens { display: flex; flex-wrap: wrap; gap: .4rem; }
+.token { background: var(--mint); padding: .25rem .45rem; border-radius: .3rem; overflow-wrap: anywhere; min-width: 0; }
+.probability { display: grid; grid-template-columns: 4.2rem 1fr 4.1rem; align-items: center; gap: .65rem; margin: .8rem 0; }
+meter, input[type="range"] { width: 100%; accent-color: var(--green); }
+.probability span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .layout { grid-template-columns: 1fr; gap: .75rem; }
+  nav { display: flex; flex-wrap: wrap; }
+}
+@media (max-width: 460px) { .columns, .steps { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AISB Practice Lab</h1>
+  <p>Learn what happens between typing a prompt and getting a model response.</p>
+</header>
+<div class="layout">
+  <nav aria-label="Lessons">
+    <a href="#setup">Day 0 · Setup</a>
+    <a href="#tokens">Day 1.1 · Tokens</a>
+    <a href="#probabilities">Day 1.2 · Logprobs</a>
+    <a href="../README.md">Python setup guide</a>
+  </nav>
+  <main>
+    <noscript><p>Enable JavaScript to use the interactive lessons.</p></noscript>
+    <section id="setup">
+      <p class="lesson">Day 0</p>
+      <h2>From Python to Ollama</h2>
+      <p class="intro">A local chat request goes from your Python script to the Ollama server, which runs the installed model and sends the reply back.</p>
+      <ol class="steps" aria-label="Request flow">
+        <li><strong>Python</strong>Sends a chat message</li>
+        <li><strong>Ollama</strong>Receives it at localhost</li>
+        <li><strong>Model</strong>Generates a reply</li>
+      </ol>
+      <button id="simulate" type="button">Simulate request</button>
+      <p id="request-status" role="status">This example runs in your browser. To check your own Ollama server, run the commands below after installing the Python requirements.</p>
+      <pre><code>ollama pull llama3.2
+python day0-setup/test_ollama_setup.py</code></pre>
+    </section>
+    <section id="tokens" hidden>
+      <p class="lesson">Day 1.1</p>
+      <h2>See how a chat is formatted</h2>
+      <p class="intro">Edit the user message and watch how role markers and the assistant turn are added to the prompt.</p>
+      <p><label for="user-text">User message</label>
+      <textarea id="user-text" rows="2" maxlength="300">Hello, world!</textarea></p>
+      <div class="columns">
+        <div class="card">
+          <h3>Messages</h3>
+          <div class="message"><strong>System</strong><br>You are a concise assistant.</div>
+          <div class="message"><strong>User</strong><br><span id="user-message"></span></div>
+        </div>
+        <div class="card">
+          <h3>Illustrative chat template</h3>
+          <pre id="rendered"></pre>
+        </div>
+      </div>
+      <h3 style="margin-top: 1.25rem">Text pieces</h3>
+      <div class="tokens" id="pieces" aria-label="Illustrative text pieces"></div>
+      <p class="hint">These pieces use a simple word and punctuation split. Run the Python script to see real Qwen token IDs and counts.</p>
+      <pre><code>python 1.1-llm-internals/token_inspector.py "Hello, world!"</code></pre>
+    </section>
+    <section id="probabilities" hidden>
+      <p class="lesson">Day 1.2</p>
+      <h2>Explore next-token probabilities</h2>
+      <p class="intro">For the sample prompt <strong>“The sky looks”</strong>, move the slider to see how the log probability for <code>blue</code> converts to a percentage.</p>
+      <p><label for="logprob">Log probability for blue</label> <output id="logprob-value" for="logprob"></output>
+      <input id="logprob" type="range" min="-4" max="-0.4" step="0.01" value="-0.51"></p>
+      <div class="probability"><code>blue</code><meter id="blue" aria-label="Blue probability" min="0" max="1"></meter><span id="blue-value"></span></div>
+      <div class="probability"><code>green</code><meter aria-label="Green probability" min="0" max="1" value="0.1999"></meter><span>20.0%</span></div>
+      <div class="probability"><code>gray</code><meter aria-label="Gray probability" min="0" max="1" value="0.1003"></meter><span>10.0%</span></div>
+      <div class="probability"><code>other</code><meter id="other" aria-label="Remaining probability" min="0" max="1"></meter><span id="other-value"></span></div>
+      <p class="hint">Probability equals <code>exp(logprob)</code>. Green and gray stay fixed. Other combines the probability of every candidate outside the three shown.</p>
+      <pre><code>python 1.2-logprobs/logprob_demo.py</code></pre>
+    </section>
+  </main>
+</div>
+<script>
+const lessons = [...document.querySelectorAll("main section")];
+const lessonLinks = [...document.querySelectorAll('nav a[href^="#"]')];
+
+function showLesson() {
+  const active = lessons.find((lesson) => "#" + lesson.id === location.hash) || lessons[0];
+  for (const lesson of lessons) lesson.hidden = lesson !== active;
+  for (const link of lessonLinks) {
+    if (link.hash === "#" + active.id) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", showLesson);
+showLesson();
+
+const simulate = document.querySelector("#simulate");
+const stages = [...document.querySelectorAll(".steps li")];
+const status = document.querySelector("#request-status");
+const stageMessages = ["Python sends a chat request.", "Ollama loads the selected model.", "Model reply returned to Python: OLLAMA_READY"];
+
+simulate.addEventListener("click", async () => {
+  simulate.disabled = true;
+  for (const [index, message] of stageMessages.entries()) {
+    stages.forEach((stage, position) => { stage.dataset.active = position === index; });
+    status.textContent = message;
+    if (index < stageMessages.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    }
+  }
+  simulate.disabled = false;
+});
+
+const userText = document.querySelector("#user-text");
+const pieces = document.querySelector("#pieces");
+function renderMessage() {
+  const text = userText.value;
+  document.querySelector("#user-message").textContent = text || "(empty)";
+  document.querySelector("#rendered").textContent =
+    "<|im_start|>system\nYou are a concise assistant.<|im_end|>\n" +
+    "<|im_start|>user\n" + text + "<|im_end|>\n<|im_start|>assistant\n";
+  pieces.replaceChildren();
+  for (const piece of text.match(/[\p{L}\p{M}\p{N}]+|[^\s]/gu) || []) {
+    const chip = document.createElement("code");
+    chip.className = "token";
+    chip.textContent = piece;
+    pieces.append(chip);
+  }
+}
+userText.addEventListener("input", renderMessage);
+renderMessage();
+
+const logprob = document.querySelector("#logprob");
+const percentage = new Intl.NumberFormat("en", { style: "percent", minimumFractionDigits: 1 });
+function renderProbabilities() {
+  const value = Number(logprob.value);
+  const blue = Math.exp(value);
+  const other = 1 - blue - Math.exp(-1.61) - Math.exp(-2.30);
+  document.querySelector("#logprob-value").value = value.toFixed(2);
+  document.querySelector("#blue").value = blue;
+  document.querySelector("#other").value = other;
+  document.querySelector("#blue-value").textContent = percentage.format(blue);
+  document.querySelector("#other-value").textContent = percentage.format(other);
+}
+logprob.addEventListener("input", renderProbabilities);
+renderProbabilities();
+</script>
+</body>
+</html>

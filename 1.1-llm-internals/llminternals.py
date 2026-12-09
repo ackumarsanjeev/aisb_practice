@@ -1,9 +1,6 @@
 import json
 from openai import OpenAI
-from transformers import AutoTokenizer, AutoModelForCausalLM
-import os
-os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
-# from llminternals import LLMInternalsS
+from transformers import AutoTokenizer
 
 SAMPLE_CONVERSATION: list[dict] = [
     {"role": "system", 
@@ -44,8 +41,11 @@ def serialize_conversation_chatml(messages: list[dict]) -> str:
             content = message.get("content", "")
             parts.append(f"<|im_start|>tool(tool_call_id={tool_call_id})\n{content}<|im_end|>\n")
         elif role == "assistant" and message.get("tool_calls"):
-            tool_json = json.dumps(message["tool_calls"][0])
-            parts.append(f"<|im_start|>assistant\n<|tool_call|>{tool_json}<|end_tool_call|><|im_end|>\n")
+            parts.append("<|im_start|>assistant\n")
+            for tool_call in message["tool_calls"]:
+                tool_json = json.dumps(tool_call)
+                parts.append(f"<|tool_call|>{tool_json}<|end_tool_call|>\n")
+            parts.append("<|im_end|>\n")
         else:
             content = message.get("content", "")
             parts.append(f"<|im_start|>{role}\n{content}<|im_end|>\n")
@@ -118,4 +118,3 @@ if __name__ == "__main__":
     print("\n=== Local Ollama Live Check ===")
     print("Normal reply:", chat_ollama([{"role": "user", "content": "Say 'Ollama ready' in 2 words."}]))
     print("Injection prompt reply:", chat_ollama(injection_messages))
-    
