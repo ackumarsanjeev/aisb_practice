@@ -1,6 +1,4 @@
-<<<<<<< HEAD
 .venv/
 .env
-=======
-
->>>>>>> 08d27306aafe0b2f1dbbe4ef5d9d2a8cf25292f2
+__pycache__/
+.pytest_cache/
