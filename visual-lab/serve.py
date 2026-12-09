@@ -1,5 +1,6 @@
 """Serve the visual lab and forward chat requests to local Ollama."""
 
+import argparse
 import json
 import subprocess
 import sys
@@ -14,6 +15,7 @@ ORIGIN = f"http://{HOST}:{PORT}"
 OLLAMA = "http://127.0.0.1:11434"
 LAB = Path(__file__).resolve().parent
 TOKEN_INSPECTOR = LAB.parent / "1.1-llm-internals" / "token_inspector.py"
+LLM_INTERNALS = TOKEN_INSPECTOR.with_name("llminternals.py")
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/index.html": ("index.html", "text/html"),
@@ -71,7 +73,7 @@ class LabHandler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Page not found."})
 
     def do_POST(self):
-        if self.path not in {"/api/chat", "/api/tokenize"}:
+        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather"}:
             self.send_json(404, {"error": "Page not found."})
             return
         if self.headers.get("Host") != f"{HOST}:{PORT}" or self.headers.get("Origin") != ORIGIN:
@@ -84,6 +86,10 @@ class LabHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
         except (ValueError, TypeError):
             self.send_json(400, {"error": "Expected a JSON request."})
+            return
+
+        if self.path == "/api/weather":
+            self.weather(data)
             return
 
         if self.path == "/api/tokenize":
@@ -118,23 +124,45 @@ class LabHandler(BaseHTTPRequestHandler):
         if not isinstance(text, str) or len(text) > 300 or "\0" in text:
             self.send_json(400, {"error": "Enter a message of up to 300 characters."})
             return
+        self.run_lesson([str(TOKEN_INSPECTOR), "--", text])
+
+    def weather(self, data):
+        if not isinstance(data, dict):
+            self.send_json(400, {"error": "Enter a weather message."})
+            return
+        prompt, follow_up, mode = data.get("prompt"), data.get("follow_up"), data.get("mode")
+        if mode not in ("templates", "conversation") or any(
+            not isinstance(value, str) or not 0 < len(value.strip()) <= 300 or "\0" in value
+            for value in ((prompt, follow_up) if mode == "conversation" else (prompt,))
+        ):
+            self.send_json(400, {"error": "Enter up to 300 characters per message."})
+            return
+
+        command = [str(LLM_INTERNALS), f"--prompt={prompt}"]
+        if mode == "templates":
+            command.append("--templates-only")
+        else:
+            command.append(f"--follow-up={follow_up}")
+        self.run_lesson(command)
+
+    def run_lesson(self, command):
         try:
             result = subprocess.run(
-                [sys.executable, "-X", "utf8", str(TOKEN_INSPECTOR), "--", text],
+                [sys.executable, "-X", "utf8", *command],
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=120,
+                timeout=180,
                 check=True,
             )
         except subprocess.TimeoutExpired:
-            self.send_json(504, {"error": "The tokenizer took too long. Check Hugging Face access and try again."})
+            self.send_json(504, {"error": "The exercise took too long. Check Hugging Face access and, for the conversation, make sure Ollama is running."})
             return
         except subprocess.CalledProcessError as error:
             message = (
                 "Install the Python requirements with python -m pip install -r requirements.txt."
-                if "No module named 'transformers'" in error.stderr
-                else "The tokenizer could not run. Check the tokenizer script in PowerShell for details."
+                if "No module named" in error.stderr
+                else "The Python exercise could not run. Try its PowerShell command for details."
             )
             self.send_json(502, {"error": message})
             return
@@ -142,8 +170,13 @@ class LabHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer((HOST, PORT), LabHandler) as server:
-        print(f"Open {ORIGIN} in your browser. Press Ctrl+C here to stop.", flush=True)
+    parser = argparse.ArgumentParser(description="Serve the visual lab.")
+    parser.add_argument("--port", type=int, default=PORT)
+    args = parser.parse_args()
+    with ThreadingHTTPServer((HOST, args.port), LabHandler) as server:
+        PORT = server.server_port
+        ORIGIN = f"http://{HOST}:{PORT}"
+        print(f"AISB lab ready at {ORIGIN}. Press Ctrl+C here to stop.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

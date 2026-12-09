@@ -147,9 +147,8 @@ def print_template_summary(
         preview = ", ".join(f"#{idx}:{tok}({tid})" for idx, tid, tok in special_hits[:8])
         print(f"First controls   : {preview}")
 
-    print("\n--- Rendered Prompt Preview (first 600 chars) ---")
-    snippet = rendered_prompt[:600]
-    print(snippet + ("\n... [truncated]" if len(rendered_prompt) > 600 else ""))
+    print("\n--- Rendered prompt ---")
+    print(rendered_prompt)
     print("=" * 75)
 
 
@@ -165,7 +164,7 @@ def print_template_summary(
 
 def create_ollama_client(base_url: str = OLLAMA_BASE_URL) -> OpenAI:
     """Create an OpenAI-compatible client pointing to local Ollama."""
-    return OpenAI(base_url=base_url, api_key="ollama")
+    return OpenAI(base_url=base_url, api_key="ollama", timeout=35, max_retries=0)
 
 
 def run_tool_calling_turn(
@@ -290,7 +289,7 @@ def serialize_conversation_chatml(messages: list[dict]) -> str:
     return "".join(parts)
 
 
-def demonstrate_chat_templates(tokenizer: AutoTokenizer) -> None:
+def demonstrate_chat_templates(tokenizer: AutoTokenizer, prompt: str) -> None:
     """Compare rendering a conversation without tools vs with tool definitions."""
     print("\n" + "=" * 75)
     print("[1] CHAT TEMPLATE INSPECTION (WITHOUT vs WITH TOOLS)")
@@ -298,7 +297,7 @@ def demonstrate_chat_templates(tokenizer: AutoTokenizer) -> None:
 
     messages = [
         {"role": "system", "content": "You are a concise weather assistant."},
-        {"role": "user", "content": "What is the weather in Bengaluru right now?"},
+        {"role": "user", "content": prompt},
     ]
 
     print("\nManual ChatML example:")
@@ -320,7 +319,7 @@ def demonstrate_chat_templates(tokenizer: AutoTokenizer) -> None:
     print(f"\nToken count difference after supplying the tool schema: {added_tokens:+d}")
 
 
-def demonstrate_live_tool_loop(tokenizer: AutoTokenizer) -> None:
+def demonstrate_live_tool_loop(tokenizer: AutoTokenizer, prompt: str, follow_up: str) -> None:
     """Run a live multi-turn conversation with Ollama and track context growth."""
     print("\n" + "=" * 75)
     print("[2] LIVE MULTI-TURN TOOL CALLING WITH OLLAMA")
@@ -334,10 +333,7 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer) -> None:
         }
     ]
 
-    user_turns = [
-        "Whats the weather in Bengaluru?",
-        "How about Tokyo in fahrenheit? Also remind me which city I asked about first.",
-    ]
+    user_turns = [prompt, follow_up]
 
     for turn_num, user_prompt in enumerate(user_turns, start=1):
         print(f"\n--- Turn {turn_num} ---")
@@ -375,12 +371,17 @@ def demonstrate_live_tool_loop(tokenizer: AutoTokenizer) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--templates-only", action="store_true", help="Skip the live Ollama conversation.")
+    parser.add_argument("--prompt", default="What is the weather in Bengaluru?")
+    parser.add_argument(
+        "--follow-up",
+        default="How about Tokyo in Fahrenheit? Also remind me which city I asked about first.",
+    )
     args = parser.parse_args()
 
     tokenizer = load_tokenizer(MODEL_NAME)
-    demonstrate_chat_templates(tokenizer)
+    demonstrate_chat_templates(tokenizer, args.prompt)
     if not args.templates_only:
-        demonstrate_live_tool_loop(tokenizer)
+        demonstrate_live_tool_loop(tokenizer, args.prompt, args.follow_up)
 
 
 if __name__ == "__main__":

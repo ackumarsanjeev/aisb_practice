@@ -1,3 +1,4 @@
+const isLocalLab = location.protocol === "http:" && location.hostname === "127.0.0.1";
 const liveForm = document.querySelector("#live-form");
 const liveStatus = document.querySelector("#live-status");
 const modelSelect = document.querySelector("#live-model");
@@ -12,6 +13,9 @@ async function labRequest(path, options) {
     throw new Error("Start the lab with python visual-lab/serve.py to run Python from this page.");
   }
   const data = await response.json();
+  if (response.status === 404 && (path === "/api/tokenize" || path === "/api/weather")) {
+    throw new Error("Restart the updated lab with python visual-lab/serve.py --port 8001 and open http://127.0.0.1:8001/#tokens.");
+  }
   if (!response.ok) throw new Error(data.error);
   return data;
 }
@@ -65,7 +69,7 @@ liveForm.addEventListener("submit", async (event) => {
   }
 });
 
-if (location.origin === "http://127.0.0.1:8000") {
+if (isLocalLab) {
   liveForm.hidden = false;
   refreshModels.addEventListener("click", loadModels);
   loadModels();
@@ -75,7 +79,7 @@ const runTokenizer = document.querySelector("#run-tokenizer");
 const tokenizerStatus = document.querySelector("#tokenizer-status");
 const tokenizerOutput = document.querySelector("#tokenizer-output");
 
-if (location.origin === "http://127.0.0.1:8000") {
+if (isLocalLab) {
   runTokenizer.disabled = false;
   tokenizerStatus.textContent = "Edit the message above, then run the tokenizer.";
 }
@@ -100,3 +104,43 @@ runTokenizer.addEventListener("click", async () => {
     runTokenizer.disabled = false;
   }
 });
+
+const weatherStatus = document.querySelector("#weather-status");
+const weatherOutput = document.querySelector("#weather-output");
+const compareTemplates = document.querySelector("#compare-templates");
+const runWeather = document.querySelector("#run-weather");
+
+async function runWeatherExercise(mode) {
+  const prompt = document.querySelector("#weather-prompt").value.trim();
+  const followUp = document.querySelector("#weather-follow-up").value.trim();
+  if (!prompt || (mode === "conversation" && !followUp)) {
+    weatherStatus.textContent = "Enter the message or messages for this exercise.";
+    return;
+  }
+  compareTemplates.disabled = runWeather.disabled = true;
+  weatherOutput.hidden = true;
+  weatherStatus.textContent = mode === "templates"
+    ? "Rendering templates. The first run may download SmolLM2 tokenizer files…"
+    : "Running both turns with Ollama. This may take a minute…";
+  try {
+    const { output } = await labRequest("/api/weather", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, prompt, follow_up: followUp }),
+    });
+    weatherOutput.textContent = output;
+    weatherOutput.hidden = false;
+    weatherStatus.textContent = mode === "templates" ? "Template comparison complete." : "Conversation output ready.";
+  } catch (error) {
+    weatherStatus.textContent = error.message;
+  } finally {
+    compareTemplates.disabled = runWeather.disabled = false;
+  }
+}
+
+if (isLocalLab) {
+  document.querySelector("#weather-controls").hidden = false;
+  weatherStatus.textContent = "Edit the messages, then choose an exercise.";
+  compareTemplates.addEventListener("click", () => runWeatherExercise("templates"));
+  runWeather.addEventListener("click", () => runWeatherExercise("conversation"));
+}

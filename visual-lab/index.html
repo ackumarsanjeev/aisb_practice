@@ -157,16 +157,26 @@ Chat token count: 23</samp></pre>
       <p class="hint">The plain message has <strong>4 tokens</strong>. The chat has <strong>23</strong> because it includes the system message, role markers, and line breaks. In <code>Ġworld</code>, <code>Ġ</code> represents the space before <code>world</code>.</p>
       <div class="card">
         <h3>Follow a weather tool call</h3>
-        <p>Use the same script to study how messages become a prompt, then see what happens when the model asks Python for data.</p>
+        <p id="weather-status" role="status">To run this exercise here, start <code>python visual-lab/serve.py</code> and open the address printed in PowerShell.</p>
+        <div id="weather-controls" hidden>
+          <label for="weather-prompt">First message</label>
+          <textarea id="weather-prompt" rows="2" maxlength="300">What is the weather in Bengaluru?</textarea>
+          <label for="weather-follow-up">Follow-up message for Ollama</label>
+          <textarea id="weather-follow-up" rows="2" maxlength="300">How about Tokyo in Fahrenheit? Also remind me which city I asked about first.</textarea>
+          <button id="compare-templates" type="button">Compare templates</button>
+          <button id="run-weather" type="button">Run weather conversation</button>
+          <pre id="weather-output" aria-label="Weather exercise output" hidden></pre>
+        </div>
+        <p>Compare the manual ChatML example with the SmolLM2 template. Run the conversation to see what Ollama asks Python to do and how the reply uses the tool result.</p>
         <ol>
-          <li><strong>Compare the templates.</strong> In PowerShell, run the preview first. The first run downloads the SmolLM2 tokenizer. This preview can run with Ollama stopped.</li>
+          <li><strong>Compare the templates.</strong> Click <strong>Compare templates</strong>. The first run downloads the SmolLM2 tokenizer. This preview can run with Ollama stopped.</li>
         </ol>
-        <pre><code>python 1.1-llm-internals/llminternals.py --templates-only</code></pre>
+        <details><summary>PowerShell command for template comparison</summary><pre><code>python 1.1-llm-internals/llminternals.py --templates-only</code></pre></details>
         <p>Find <strong>Manual ChatML example</strong>, then compare <strong>Messages Only</strong> and <strong>Messages + Tool Schema</strong>. The schema tells the model that it can ask for a city’s weather and choose Celsius or Fahrenheit. Check how the token count changes.</p>
         <ol start="2">
-          <li><strong>Run the conversation.</strong> Start Ollama and make sure <code>llama3.2</code> is installed. Run the same script without the preview flag.</li>
+          <li><strong>Run the conversation.</strong> Start Ollama, make sure <code>llama3.2</code> is installed, then click <strong>Run weather conversation</strong>.</li>
         </ol>
-        <pre><code>python 1.1-llm-internals/llminternals.py</code></pre>
+        <details><summary>PowerShell command for the full demo</summary><pre><code>python 1.1-llm-internals/llminternals.py</code></pre></details>
         <p>Look for the sequence below. The Python tool returns sample weather data. Ollama uses the returned data to write its reply.</p>
         <pre><samp>User: Whats the weather in Bengaluru?
   [TOOL CALL] get_weather(...)
