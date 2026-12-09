@@ -2,6 +2,10 @@
 
 Follow the [AI Security Bootcamp curriculum](https://github.com/ackumarsanjeev/aisb_sanjeev) one section at a time. Start by getting a reply from a model on your own computer, then inspect how text becomes tokens and how to read next-token probabilities.
 
+## Start with the visual lab
+
+Open `visual-lab/index.html` from your local copy in a browser. The lab works offline and needs no Python packages or Ollama installation. Try the simulated chat request, edit a message to explore chat formatting, then move the log probability slider. Follow the Python setup below when you are ready to try the real scripts.
+
 ## Set up once
 
 Install [Python 3.10 or newer](https://www.python.org/downloads/), [Git](https://git-scm.com/downloads), and [Ollama](https://ollama.com/download). Open PowerShell on Windows or Terminal on macOS/Linux. Run the commands from the `aisb_practice` folder after cloning it.
