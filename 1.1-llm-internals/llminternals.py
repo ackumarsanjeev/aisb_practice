@@ -356,6 +356,45 @@ def print_token_rows(tokenizer, ids, positions, special_ids):
         print(f"{index:5}  {token_id:6}  {piece!r}  {'yes' if token_id in special_ids else 'no'}")
 
 
+def tool_token_windows(tokenizer, rendered, special_ids):
+    """Locate recognizable tool blocks and show their boundary tokens in context."""
+    patterns = {
+        "Assistant tool call": (
+            r"<\|im_start\|>assistant\n(?:\[|<tool_call>)",
+            r"\[TOOL_CALLS\]",
+        ),
+        "Tool result": (
+            r"<\|im_start\|>tool\(tool_call_id=[^)\n]+\)",
+            r"<\|im_start\|>user\n<tool_response>",
+            r"\[TOOL_RESULTS\]",
+        ),
+    }
+    encoded = tokenizer(rendered, add_special_tokens=False, return_offsets_mapping=True)
+    ids, offsets = encoded["input_ids"], encoded["offset_mapping"]
+    windows = []
+    for label, markers in patterns.items():
+        match = re.search("|".join(markers), rendered)
+        rows = []
+        if match:
+            # A bounded window keeps the opening marker and nearby payload visible.
+            overlapping = [
+                index for index, (left, right) in enumerate(offsets)
+                if left < match.end() and right > match.start() and left < right
+            ]
+            if overlapping:
+                start = max(0, overlapping[0] - 3)
+                stop = min(len(ids), overlapping[-1] + 17)
+                for index in range(start, stop):
+                    token_id = ids[index]
+                    rows.append([
+                        index, token_id, repr(tokenizer.convert_ids_to_tokens(token_id)),
+                        "Yes" if token_id in special_ids else "No",
+                        "Opening marker" if index in overlapping else "",
+                    ])
+        windows.append({"label": label, "rows": rows})
+    return windows
+
+
 def inspect_conversation(data):
     if not isinstance(data, dict):
         raise ValueError("Expected a JSON object.")
@@ -404,7 +443,12 @@ def inspect_conversation(data):
         ids = tokenizer.encode(rendered, add_special_tokens=False)
         print(f"\n{name.upper()} · {len(ids)} TOKENS · {sum(i in special_ids for i in ids)} SPECIAL")
         print(rendered)
-        previews.append({"name": name, "tokens": len(ids), "special": sum(i in special_ids for i in ids)})
+        previews.append({
+            "name": name,
+            "tokens": len(ids),
+            "special": sum(i in special_ids for i in ids),
+            "tool_windows": tool_token_windows(tokenizer, rendered, special_ids),
+        })
         if len(ids) <= 120:
             print_token_rows(tokenizer, ids, range(len(ids)), special_ids)
         else:

@@ -265,6 +265,22 @@ function renderInspectionSummary(summary) {
     addText(inspectionSummary, "p", "Tool schema token difference: " + (delta > 0 ? "+" : "") + delta);
   }
 
+  addText(inspectionSummary, "h4", "Jump to tool tokens");
+  addText(inspectionSummary, "p", "Expand a prompt to see token indices, IDs, and pieces around each tool block’s opening marker.").className = "hint";
+  for (const preview of summary.previews) {
+    const details = document.createElement("details");
+    inspectionSummary.append(details);
+    addText(details, "summary", preview.name + " · tool call and result");
+    for (const window of preview.tool_windows) {
+      addText(details, "h4", window.label);
+      if (window.rows.length) {
+        addTable(details, ["Index", "ID", "Piece", "Special", "Position"], window.rows);
+      } else {
+        addText(details, "p", "No recognized opening marker in this rendered prompt.");
+      }
+    }
+  }
+
   if (summary.boundaries.length) {
     addText(inspectionSummary, "h4", "Literal markers in a user message");
     addTable(inspectionSummary, ["Marker", "Add special tokens: off", "Add special tokens: on"],
