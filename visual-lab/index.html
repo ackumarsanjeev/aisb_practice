@@ -83,8 +83,15 @@ meter, input[type="range"] { width: 100%; accent-color: var(--green); }
       </ol>
       <button id="simulate" type="button">Simulate request</button>
       <p id="request-status" role="status">This example runs in your browser. To check your own Ollama server, run the commands below after installing the Python requirements.</p>
-      <pre><code>ollama pull llama3.2
-python day0-setup/test_ollama_setup.py</code></pre>
+      <h3>Try the setup check in PowerShell</h3>
+      <p>Install the model once with <code>ollama pull llama3.2</code>, then run the check.</p>
+      <pre><code>python day0-setup/test_ollama_setup.py</code></pre>
+      <h3>Example output</h3>
+      <pre><samp>Installed models: llama3.2:latest
+Sending a chat request to llama3.2:latest...
+Model reply: OLLAMA_READY
+Ollama chat check passed.</samp></pre>
+      <p class="hint">The model list and wording can vary. The final line confirms that Ollama returned a reply.</p>
       <div class="card">
         <h3>Run a live Ollama request</h3>
         <p class="hint">Choose a model and send one prompt to Ollama on this computer.</p>
@@ -123,7 +130,25 @@ python day0-setup/test_ollama_setup.py</code></pre>
       <h3 style="margin-top: 1.25rem">Text pieces</h3>
       <div class="tokens" id="pieces" aria-label="Illustrative text pieces"></div>
       <p class="hint">These pieces use a simple word and punctuation split. Run the Python script to see real Qwen token IDs and counts.</p>
+      <h3>Try the Qwen tokenizer in PowerShell</h3>
       <pre><code>python 1.1-llm-internals/token_inspector.py "Hello, world!"</code></pre>
+      <h3>Example output</h3>
+      <pre><samp>Tokenizer: Qwen/Qwen2.5-0.5B-Instruct
+Input text: Hello, world!
+Token IDs: [9707, 11, 1879, 0]
+Token pieces: ['Hello', ',', 'Ġworld', '!']
+Token count: 4
+
+Rendered chat template:
+&lt;|im_start|&gt;system
+You are a concise assistant.&lt;|im_end|&gt;
+&lt;|im_start|&gt;user
+Hello, world!&lt;|im_end|&gt;
+&lt;|im_start|&gt;assistant
+
+Chat token IDs: [151644, 8948, 198, 2610, 525, 264, 63594, 17847, 13, 151645, 198, 151644, 872, 198, 9707, 11, 1879, 0, 151645, 198, 151644, 77091, 198]
+Chat token count: 23</samp></pre>
+      <p class="hint">The plain message has <strong>4 tokens</strong>. The chat has <strong>23</strong> because it includes the system message, role markers, and line breaks. In <code>Ġworld</code>, <code>Ġ</code> represents the space before <code>world</code>.</p>
     </section>
     <section id="probabilities" hidden>
       <p class="lesson">Day 1.2</p>
@@ -136,7 +161,15 @@ python day0-setup/test_ollama_setup.py</code></pre>
       <div class="probability"><code>gray</code><meter aria-label="Gray probability" min="0" max="1" value="0.1003"></meter><span>10.0%</span></div>
       <div class="probability"><code>other</code><meter id="other" aria-label="Remaining probability" min="0" max="1"></meter><span id="other-value"></span></div>
       <p class="hint">Probability equals <code>exp(logprob)</code>. Green and gray stay fixed. Other combines the probability of every candidate outside the three shown.</p>
+      <h3>Try the logprob demo in PowerShell</h3>
       <pre><code>python 1.2-logprobs/logprob_demo.py</code></pre>
+      <h3>Example output</h3>
+      <pre><samp>Next-token candidates for 'The sky looks'
+1. ' blue'    logprob=-0.51  probability= 60.0%
+2. ' green'   logprob=-1.61  probability= 20.0%
+3. ' gray'    logprob=-2.30  probability= 10.0%
+Probability covered by these candidates: 90.1%</samp></pre>
+      <p class="hint">The script adds the underlying probabilities before rounding the total to 90.1%.</p>
     </section>
   </main>
 </div>
