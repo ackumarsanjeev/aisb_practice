@@ -155,6 +155,26 @@ Hello, world!&lt;|im_end|&gt;
 Chat token IDs: [151644, 8948, 198, 2610, 525, 264, 63594, 17847, 13, 151645, 198, 151644, 872, 198, 9707, 11, 1879, 0, 151645, 198, 151644, 77091, 198]
 Chat token count: 23</samp></pre>
       <p class="hint">The plain message has <strong>4 tokens</strong>. The chat has <strong>23</strong> because it includes the system message, role markers, and line breaks. In <code>Ġworld</code>, <code>Ġ</code> represents the space before <code>world</code>.</p>
+      <div class="card">
+        <h3>Follow a weather tool call</h3>
+        <p>Use the same script to study how messages become a prompt, then see what happens when the model asks Python for data.</p>
+        <ol>
+          <li><strong>Compare the templates.</strong> In PowerShell, run the preview first. The first run downloads the SmolLM2 tokenizer. This preview can run with Ollama stopped.</li>
+        </ol>
+        <pre><code>python 1.1-llm-internals/llminternals.py --templates-only</code></pre>
+        <p>Find <strong>Manual ChatML example</strong>, then compare <strong>Messages Only</strong> and <strong>Messages + Tool Schema</strong>. The schema tells the model that it can ask for a city’s weather and choose Celsius or Fahrenheit. Check how the token count changes.</p>
+        <ol start="2">
+          <li><strong>Run the conversation.</strong> Start Ollama and make sure <code>llama3.2</code> is installed. Run the same script without the preview flag.</li>
+        </ol>
+        <pre><code>python 1.1-llm-internals/llminternals.py</code></pre>
+        <p>Look for the sequence below. The Python tool returns sample weather data. Ollama uses the returned data to write its reply.</p>
+        <pre><samp>User: Whats the weather in Bengaluru?
+  [TOOL CALL] get_weather(...)
+  [TOOL RESULT] ... 26°C ...
+Assistant: ...
+[CONTEXT STATS] Messages in history: ...</samp></pre>
+        <p class="hint">This is an abbreviated example. Tool calls and replies can vary. On the second turn, check whether the reply remembers Bengaluru and whether the message count grows.</p>
+      </div>
     </section>
     <section id="probabilities" hidden>
       <p class="lesson">Day 1.2</p>

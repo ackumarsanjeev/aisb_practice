@@ -80,10 +80,10 @@ A token is a piece of text represented as a number. Compare the plain text token
 
 The first run downloads tokenizer files from [Qwen's Hugging Face repository](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct). This preview shows Qwen's chat format. Your Ollama model can use a different template. If the download fails, check your Hugging Face connection and rerun the command.
 
-After the token inspector, try the optional tool-calling example with Ollama running and `llama3.2` installed.
+After the token inspector, use the Day 1.1 walkthrough in the visual lab to compare chat templates and follow a tool call. Start with `python 1.1-llm-internals/llminternals.py --templates-only` to inspect the templates. For the full demo, keep Ollama running and install `llama3.2`.
 
 ```sh
-python 1.1-llm-internals/llminternalsv1.py
+python 1.1-llm-internals/llminternals.py
 ```
 
 It downloads a separate SmolLM2 tokenizer for the template preview and uses fixed sample weather data. Look for the tool request, the result returned by Python, and the message count after each turn. If the model replies directly, it chose to skip the tool on that turn.
