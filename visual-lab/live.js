@@ -289,3 +289,77 @@ function renderInspectionSummary(summary) {
         " · " + total + " in prompt")]));
   }
 }
+
+const logprobForm = document.querySelector("#logprob-form");
+const logprobStatus = document.querySelector("#logprob-status");
+const logprobResponse = document.querySelector("#logprob-response");
+const runLogprobs = document.querySelector("#run-logprobs");
+
+function renderLogprobResponse(data) {
+  document.querySelector("#logprob-reply").textContent = data.message?.content ?? "";
+  document.querySelector("#logprob-raw").textContent = JSON.stringify(data, null, 2);
+  const breakdown = document.querySelector("#logprob-breakdown");
+  breakdown.replaceChildren();
+  if (!Array.isArray(data.logprobs) || !data.logprobs.length) {
+    addText(breakdown, "p", "Ollama returned a reply without logprobs. Check your Ollama version and inspect the raw response.");
+    return;
+  }
+
+  const selector = document.createElement("select");
+  selector.id = "token-position";
+  addText(breakdown, "label", "Generated token position").htmlFor = selector.id;
+  breakdown.append(selector);
+  data.logprobs.forEach((position, index) => {
+    selector.add(new Option((index + 1) + " · " + JSON.stringify(position.token), index));
+  });
+  const details = document.createElement("div");
+  breakdown.append(details);
+
+  function showPosition() {
+    const position = data.logprobs[Number(selector.value)];
+    const alternatives = (position.top_logprobs ?? []).filter(({ logprob }) => Number.isFinite(logprob));
+    details.replaceChildren();
+    addText(details, "p", "Sampled token: " + JSON.stringify(position.token));
+    if (alternatives.length === 0) {
+      addText(details, "p", "No ranked alternatives were returned for this position.");
+      return;
+    }
+    addTable(details, ["Rank", "Alternative", "Logprob", "Probability"],
+      alternatives.map(({ token, logprob }, index) =>
+        [index + 1, JSON.stringify(token), logprob.toFixed(3), percentage.format(Math.exp(logprob))]));
+    const mass = alternatives.reduce((sum, { logprob }) => sum + Math.exp(logprob), 0);
+    addText(details, "p", "Probability mass shown: " + percentage.format(mass));
+  }
+
+  selector.addEventListener("change", showPosition);
+  showPosition();
+}
+
+if (isLocalLab) {
+  logprobForm.hidden = false;
+  logprobStatus.textContent = "Try the same prompt with a different temperature or number of alternatives.";
+  logprobForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    runLogprobs.disabled = true;
+    logprobResponse.hidden = true;
+    logprobStatus.textContent = "Waiting for local Ollama…";
+    try {
+      const data = await labRequest("/api/logprobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: document.querySelector("#logprob-prompt").value,
+          top_k: document.querySelector("#logprob-top-k").valueAsNumber,
+          temperature: document.querySelector("#logprob-temperature").valueAsNumber,
+        }),
+      });
+      renderLogprobResponse(data);
+      logprobResponse.hidden = false;
+      logprobStatus.textContent = "Response received.";
+    } catch (error) {
+      logprobStatus.textContent = error.message;
+    } finally {
+      runLogprobs.disabled = false;
+    }
+  });
+}

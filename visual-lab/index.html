@@ -272,6 +272,32 @@ Assistant: ...
 3. ' gray'    logprob=-2.30  probability= 10.0%
 Probability covered by these candidates: 90.1%</samp></pre>
       <p class="hint">The script adds the underlying probabilities before rounding the total to 90.1%.</p>
+      <div class="card">
+        <h3>Inspect live Ollama logprobs</h3>
+        <p>Generate a short reply with <code>llama3.2:latest</code>, then compare the sampled token with the ranked alternatives at that position.</p>
+        <p id="logprob-status" role="status">Start the lab with <code>python visual-lab/serve.py --port 8001</code> to run live requests.</p>
+        <form id="logprob-form" hidden>
+          <label for="logprob-prompt">Prompt</label>
+          <textarea id="logprob-prompt" rows="2" maxlength="1000" required>Complete this phrase with one color: The sky looks</textarea>
+          <label for="logprob-top-k">Top alternatives</label>
+          <input id="logprob-top-k" type="number" min="1" max="20" value="3" required>
+          <label for="logprob-temperature">Temperature</label>
+          <input id="logprob-temperature" type="number" min="0" max="2" step="0.1" value="0.4" required>
+          <button id="run-logprobs" type="submit">Run Ollama</button>
+        </form>
+        <div id="logprob-response" hidden>
+          <h4>Model reply</h4>
+          <pre id="logprob-reply"></pre>
+          <div id="logprob-breakdown"></div>
+          <details><summary>Raw API response</summary><pre id="logprob-raw"></pre></details>
+        </div>
+        <details>
+          <summary>Practice the Python exercise</summary>
+          <p>Implement the response parser and the probability conversion in the starter script, then run the offline checks from the repo root.</p>
+          <pre><code>python 1.2-logprobs/ollama_logprobs_exercise.py --check</code></pre>
+          <p>Explain what a client learns from the alternatives that it could not learn from the reply. Which users actually need access to these scores?</p>
+        </details>
+      </div>
     </section>
   </main>
 </div>

@@ -73,7 +73,7 @@ class LabHandler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Page not found."})
 
     def do_POST(self):
-        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather", "/api/inspect-conversation"}:
+        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather", "/api/inspect-conversation", "/api/logprobs"}:
             self.send_json(404, {"error": "Page not found."})
             return
         if self.headers.get("Host") != f"{HOST}:{PORT}" or self.headers.get("Origin") != ORIGIN:
@@ -86,6 +86,10 @@ class LabHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
         except (ValueError, TypeError):
             self.send_json(400, {"error": "Expected a JSON request."})
+            return
+
+        if self.path == "/api/logprobs":
+            self.logprobs(data)
             return
 
         if self.path == "/api/inspect-conversation":
@@ -122,6 +126,31 @@ class LabHandler(BaseHTTPRequestHandler):
             else:
                 self.send_json(502, {"error": "The model returned no chat text. Try another installed model."})
 
+
+    def logprobs(self, data):
+        if not isinstance(data, dict):
+            self.send_json(400, {"error": "Expected a prompt and logprob settings."})
+            return
+        prompt = data.get("prompt")
+        top_k = data.get("top_k")
+        temperature = data.get("temperature")
+        if (
+            not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 1000
+            or type(top_k) is not int or not 1 <= top_k <= 20
+            or type(temperature) not in (int, float) or not 0 <= temperature <= 2
+        ):
+            self.send_json(400, {"error": "Use a prompt up to 1,000 characters, top-k from 1 to 20, and temperature from 0 to 2."})
+            return
+        result = self.call_ollama("/api/chat", {
+            "model": "llama3.2:latest",
+            "messages": [{"role": "user", "content": prompt.strip()}],
+            "stream": False,
+            "logprobs": True,
+            "top_logprobs": top_k,
+            "options": {"num_predict": 16, "temperature": temperature},
+        })
+        if result is not None:
+            self.send_json(200, result)
 
     def tokenize(self, data):
         text = data.get("text") if isinstance(data, dict) else None
