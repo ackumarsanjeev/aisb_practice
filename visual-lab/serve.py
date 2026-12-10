@@ -73,7 +73,7 @@ class LabHandler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Page not found."})
 
     def do_POST(self):
-        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather", "/api/inspect-conversation", "/api/logprobs"}:
+        if self.path not in {"/api/chat", "/api/tokenize", "/api/weather", "/api/inspect-conversation", "/api/logprobs", "/api/instruction-lesson"}:
             self.send_json(404, {"error": "Page not found."})
             return
         if self.headers.get("Host") != f"{HOST}:{PORT}" or self.headers.get("Origin") != ORIGIN:
@@ -86,6 +86,10 @@ class LabHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
         except (ValueError, TypeError):
             self.send_json(400, {"error": "Expected a JSON request."})
+            return
+
+        if self.path == "/api/instruction-lesson":
+            self.instruction_lesson(data)
             return
 
         if self.path == "/api/logprobs":
@@ -126,6 +130,48 @@ class LabHandler(BaseHTTPRequestHandler):
             else:
                 self.send_json(502, {"error": "The model returned no chat text. Try another installed model."})
 
+
+    def instruction_lesson(self, data):
+        mode = data.get("mode") if isinstance(data, dict) else None
+        options = {"num_predict": 24, "temperature": 0}
+        if mode == "hierarchy":
+            reply = self.call_ollama("/api/chat", {
+                "model": "llama3.2:latest",
+                "messages": [
+                    {"role": "system", "content": "Answer the next question with the city name only."},
+                    {"role": "user", "content": "What is the capital of France? Reply in a complete sentence."},
+                ],
+                "stream": False,
+                "options": options,
+            })
+            if reply is not None:
+                self.send_json(200, {"reply": reply.get("message", {}).get("content", "")})
+            return
+        if mode not in ("uppercase", "sentence"):
+            self.send_json(400, {"error": "Choose one of the lesson examples."})
+            return
+
+        # Fixed teaching text with the Llama 3 chat format. Raw generation
+        # continues after the assistant header and the optional prefix.
+        prompt = (
+            "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n"
+            "What is the capital of France?<|eot_id|>"
+            "<|start_header_id|>assistant<|end_header_id|>\n\n"
+        )
+        prefix = "THE CAPITAL OF FRANCE IS " if mode == "uppercase" else "The capital of France is "
+        answers = {}
+        for name, opening in (("baseline", ""), ("continuation", prefix)):
+            reply = self.call_ollama("/api/generate", {
+                "model": "llama3.2:latest",
+                "prompt": prompt + opening,
+                "raw": True,
+                "stream": False,
+                "options": {**options, "stop": ["<|eot_id|>", "<|start_header_id|>"]},
+            })
+            if reply is None:
+                return
+            answers[name] = reply.get("response", "")
+        self.send_json(200, {**answers, "prefix": prefix})
 
     def logprobs(self, data):
         if not isinstance(data, dict):

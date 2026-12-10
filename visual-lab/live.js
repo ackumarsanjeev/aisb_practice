@@ -363,3 +363,42 @@ if (isLocalLab) {
     }
   });
 }
+
+const hierarchyRun = document.querySelector("#hierarchy-run");
+const prefillRun = document.querySelector("#prefill-run");
+const hierarchyStatus = document.querySelector("#hierarchy-status");
+
+async function runInstructionLesson(mode) {
+  hierarchyRun.disabled = prefillRun.disabled = true;
+  hierarchyStatus.textContent = "Waiting for local Ollama…";
+  const target = document.querySelector(mode === "hierarchy" ? "#hierarchy-reply" : "#prefill-result");
+  target.hidden = true;
+  try {
+    const data = await labRequest("/api/instruction-lesson", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    });
+    if (mode === "hierarchy") {
+      target.textContent = data.reply || "(No generated text)";
+    } else {
+      document.querySelector("#prefill-baseline").textContent = data.baseline || "(No generated text)";
+      document.querySelector("#prefill-supplied").textContent = data.prefix;
+      document.querySelector("#prefill-continuation").textContent = data.continuation || "(No generated text)";
+    }
+    target.hidden = false;
+    hierarchyStatus.textContent = "Response received.";
+  } catch (error) {
+    hierarchyStatus.textContent = error.message;
+  } finally {
+    hierarchyRun.disabled = prefillRun.disabled = false;
+  }
+}
+
+if (isLocalLab) {
+  hierarchyRun.disabled = prefillRun.disabled = false;
+  hierarchyStatus.textContent = "Uses local llama3.2:latest.";
+  hierarchyRun.addEventListener("click", () => runInstructionLesson("hierarchy"));
+  prefillRun.addEventListener("click", () =>
+    runInstructionLesson(document.querySelector("#hierarchy-prefix").value));
+}

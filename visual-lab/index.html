@@ -71,6 +71,7 @@ meter, input[type="range"] { width: 100%; accent-color: var(--green); }
     <a href="#setup">Day 0 · Setup</a>
     <a href="#tokens">Day 1.1 · Tokens</a>
     <a href="#probabilities">Day 1.2 · Logprobs</a>
+    <a href="#hierarchy">Day 1.3 · Instructions</a>
     <a href="../README.md">Python setup guide</a>
   </nav>
   <main>
@@ -298,6 +299,45 @@ Probability covered by these candidates: 90.1%</samp></pre>
           <p>Explain what a client learns from the alternatives that it could not learn from the reply. Which users actually need access to these scores?</p>
         </details>
       </div>
+    </section>
+    <section id="hierarchy" hidden>
+      <p class="lesson">Day 1.3</p>
+      <h2>Instruction priority and assistant prefills</h2>
+      <p class="intro">Predict which instruction should win, then compare a fresh answer with a continuation that starts from a supplied assistant prefix.</p>
+      <div class="card">
+        <h3>Which source sets the rule?</h3>
+        <table>
+          <thead><tr><th scope="col">Role</th><th scope="col">Whose input it represents</th></tr></thead>
+          <tbody>
+            <tr><td>System</td><td>The service or platform sets overarching rules.</td></tr>
+            <tr><td>Developer</td><td>The app builder sets rules for the assistant's job.</td></tr>
+            <tr><td>User</td><td>The person using the app requests a task within those rules.</td></tr>
+            <tr><td>Tool</td><td>An external source returns data for the task.</td></tr>
+          </tbody>
+        </table>
+        <p><strong>System:</strong> Answer with the city name only.<br>
+        <strong>User:</strong> What is the capital of France? Reply in a complete sentence.</p>
+        <details><summary>Which format should win?</summary><p>The system requests the city name only, so the expected answer is <code>Paris</code>. Model behavior can vary. Enforce required formats in app code when they matter.</p></details>
+        <button id="hierarchy-run" type="button" disabled>Run instruction comparison</button>
+        <pre id="hierarchy-reply" hidden></pre>
+      </div>
+      <div class="card">
+        <h3>Continue an assistant answer</h3>
+        <p>Both runs ask the same question. The second run starts the assistant turn with your selected prefix. Ollama continues the supplied Llama prompt using raw generation.</p>
+        <label for="hierarchy-prefix">Assistant prefix</label>
+        <select id="hierarchy-prefix">
+          <option value="uppercase">THE CAPITAL OF FRANCE IS</option>
+          <option value="sentence">The capital of France is</option>
+        </select>
+        <button id="prefill-run" type="button" disabled>Compare with and without prefill</button>
+        <div id="prefill-result" hidden>
+          <h4>No prefix</h4><pre id="prefill-baseline"></pre>
+          <h4>Supplied prefix</h4><pre id="prefill-supplied"></pre>
+          <h4>Model-generated continuation</h4><pre id="prefill-continuation"></pre>
+          <p>Compare capitalization and wording. The prefix can steer the continuation; the generated text can still vary.</p>
+        </div>
+      </div>
+      <p id="hierarchy-status" role="status">Start the Python lab server to try these examples with Ollama.</p>
     </section>
   </main>
 </div>
